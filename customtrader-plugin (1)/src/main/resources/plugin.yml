@@ -1,0 +1,18 @@
+name: CustomTrader
+version: '1.0.0'
+main: com.example.customtrader.CustomTraderPlugin
+api-version: '26.3'
+description: Aldeano comerciante regional con armaduras de efecto infinito
+author: TuNombre
+
+commands:
+  customtrader:
+    description: Comandos de administracion de CustomTrader
+    usage: /customtrader <reload|spawn|count|give>
+    permission: customtrader.admin
+    aliases: [ct]
+
+permissions:
+  customtrader.admin:
+    description: Permite administrar CustomTrader
+    default: op
