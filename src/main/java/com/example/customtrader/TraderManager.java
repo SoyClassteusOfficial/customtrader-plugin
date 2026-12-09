@@ -1,14 +1,17 @@
 package com.example.customtrader;
 
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
+import org.bukkit.SoundCategory;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -19,6 +22,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.Villager;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MerchantRecipe;
@@ -26,15 +31,35 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class TraderManager implements Listener {
 
     private static final LegacyComponentSerializer SERIALIZER =
             LegacyComponentSerializer.builder().character('&').hexColors().build();
+
+    /** Un aldeano con barra de tiempo visible para todos. */
+    private static final class Active {
+        final BossBar bar;
+        final String name;
+        final long endMillis;
+        final long totalMillis;
+
+        Active(BossBar bar, String name, long endMillis, long totalMillis) {
+            this.bar = bar;
+            this.name = name;
+            this.endMillis = endMillis;
+            this.totalMillis = totalMillis;
+        }
+    }
+
+    private final Map<UUID, Active> active = new HashMap<>();
 
     private final CustomTraderPlugin plugin;
     private final NamespacedKey traderKey;
@@ -66,7 +91,8 @@ public class TraderManager implements Listener {
         return plugin.getConfig().getLong("spawn.lifetime-minutes", 20L) * 60_000L;
     }
 
-    private void scheduleNext() {
+    /** Reinicia la cuenta: el proximo aldeano sale dentro de "interval-minutes". */
+    public void scheduleNext() {
         nextSpawnMillis = System.currentTimeMillis() + intervalMillis();
     }
 
@@ -80,6 +106,7 @@ public class TraderManager implements Listener {
 
     public void tick() {
         despawnCheck();
+        updateBars();
 
         if (System.currentTimeMillis() >= nextSpawnMillis) {
             scheduleNext();
@@ -157,6 +184,7 @@ public class TraderManager implements Listener {
                 count++;
             }
         }
+        shutdown(); // quita todas las barras de tiempo
         return count;
     }
 
@@ -179,6 +207,7 @@ public class TraderManager implements Listener {
             String typeId = villager.getPersistentDataContainer().get(typeKey, PersistentDataType.STRING);
             TraderType type = typeId != null ? plugin.getTraders().get(typeId) : null;
             if (type != null) announce(type.despawnMessage);
+            removeBar(villager.getUniqueId());
             villager.remove();
         }
     }
@@ -230,11 +259,21 @@ public class TraderManager implements Listener {
         villager.setPersistent(true);
         villager.setRemoveWhenFarAway(false); // se va por tiempo, no por distancia
         villager.setGlowing(plugin.getConfig().getBoolean("spawn.glowing", true));
+        villager.setInvulnerable(plugin.getConfig().getBoolean("extras.invulnerable", true));
 
         villager.getPersistentDataContainer().set(traderKey, PersistentDataType.BYTE, (byte) 1);
         villager.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, type.id);
         villager.getPersistentDataContainer().set(spawnedKey, PersistentDataType.LONG, System.currentTimeMillis());
 
+        villager.setRecipes(buildRecipes(type));
+
+        registerBar(villager, type);
+        announceSpawn(type, loc);
+        return villager;
+    }
+
+    /** Arma las ofertas de la tienda de un tipo de aldeano (tambien se usa para la vista previa del menu). */
+    public List<MerchantRecipe> buildRecipes(TraderType type) {
         List<MerchantRecipe> recipes = new ArrayList<>();
         for (TradeOffer offer : type.offers) {
             ItemStack cost = new ItemStack(offer.currency, offer.price);
@@ -243,10 +282,106 @@ public class TraderManager implements Listener {
             recipe.setExperienceReward(true);
             recipes.add(recipe);
         }
-        villager.setRecipes(recipes);
+        return recipes;
+    }
 
-        announce(type.announceMessage);
-        return villager;
+    // ------------------------------------------------------------------
+    // Aviso de aparicion: chat, titulo, sonido, relampago
+    // ------------------------------------------------------------------
+
+    private void announceSpawn(TraderType type, Location loc) {
+        announce(type.announceMessage); // sin coordenadas, a proposito
+
+        if (plugin.getConfig().getBoolean("extras.title", true)) {
+            Component main = SERIALIZER.deserialize("&d✦ &f" + type.displayName + " &d✦");
+            Component sub = SERIALIZER.deserialize(plugin.getConfig().getString(
+                    "extras.title-subtitle", "&7¡Ha aparecido cerca del spawn!"));
+            Title title = Title.title(main, sub);
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                player.showTitle(title);
+            }
+        }
+
+        if (plugin.getConfig().getBoolean("extras.sound", true)) {
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                player.playSound(player.getLocation(), "block.bell.use", SoundCategory.MASTER, 1.0f, 1.0f);
+            }
+        }
+
+        if (plugin.getConfig().getBoolean("extras.lightning", false)) {
+            loc.getWorld().strikeLightningEffect(loc);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Barra de tiempo restante
+    // ------------------------------------------------------------------
+
+    private Component barTitle(String name, long remainingMillis) {
+        long seconds = Math.max(0L, remainingMillis / 1000L);
+        return SERIALIZER.deserialize("&d✦ &f" + name + " &7se va en &e"
+                + (seconds / 60) + ":" + String.format("%02d", seconds % 60));
+    }
+
+    private void registerBar(Villager villager, TraderType type) {
+        long life = lifetimeMillis();
+        if (life <= 0 || !plugin.getConfig().getBoolean("extras.bossbar", true)) return;
+
+        BossBar bar = BossBar.bossBar(barTitle(type.displayName, life), 1.0f,
+                BossBar.Color.PURPLE, BossBar.Overlay.PROGRESS);
+        active.put(villager.getUniqueId(),
+                new Active(bar, type.displayName, System.currentTimeMillis() + life, life));
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            player.showBossBar(bar);
+        }
+    }
+
+    private void updateBars() {
+        if (active.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        Iterator<Map.Entry<UUID, Active>> it = active.entrySet().iterator();
+        while (it.hasNext()) {
+            Active a = it.next().getValue();
+            long remaining = a.endMillis - now;
+            if (remaining <= 0) {
+                hide(a);
+                it.remove();
+                continue;
+            }
+            a.bar.name(barTitle(a.name, remaining));
+            a.bar.progress(Math.max(0.0f, Math.min(1.0f, (float) remaining / (float) a.totalMillis)));
+        }
+    }
+
+    private void hide(Active a) {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            player.hideBossBar(a.bar);
+        }
+    }
+
+    private void removeBar(UUID id) {
+        Active a = active.remove(id);
+        if (a != null) hide(a);
+    }
+
+    /** Quita todas las barras (al apagar el plugin o al limpiar todos los aldeanos). */
+    public void shutdown() {
+        for (Active a : active.values()) {
+            hide(a);
+        }
+        active.clear();
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        for (Active a : active.values()) {
+            event.getPlayer().showBossBar(a.bar);
+        }
+    }
+
+    @EventHandler
+    public void onDeath(EntityDeathEvent event) {
+        removeBar(event.getEntity().getUniqueId());
     }
 
     private TraderType pickRandomType() {

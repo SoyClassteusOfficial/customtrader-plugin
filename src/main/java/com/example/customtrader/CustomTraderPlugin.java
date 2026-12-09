@@ -1,5 +1,7 @@
 package com.example.customtrader;
 
+import com.example.customtrader.gui.MenuListener;
+import com.example.customtrader.gui.Prompts;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -26,7 +28,7 @@ public final class CustomTraderPlugin extends JavaPlugin {
     private NamespacedKey ampKey;
     private NamespacedKey traderKey;
 
-    /** id (en minusculas) -> tipo de aldeano, en el orden del config.yml */
+    /** id (en minusculas) -> tipo de aldeano, en el orden de traders.yml */
     private final Map<String, TraderType> traders = new LinkedHashMap<>();
     /** todas las ofertas de todos los aldeanos (para /ct give) */
     private final List<TradeOffer> allOffers = new ArrayList<>();
@@ -34,8 +36,10 @@ public final class CustomTraderPlugin extends JavaPlugin {
     /** efecto -> amplificador de la primera oferta que lo usa (solo para items viejos sin ct_amp) */
     private final Map<String, Integer> legacyAmplifiers = new HashMap<>();
 
+    private TraderStore store;
     private TraderManager traderManager;
     private ArmorEffectManager armorEffectManager;
+    private Prompts prompts;
 
     @Override
     public void onEnable() {
@@ -45,17 +49,22 @@ public final class CustomTraderPlugin extends JavaPlugin {
         this.ampKey = new NamespacedKey(this, "ct_amp");
         this.traderKey = new NamespacedKey(this, "ct_trader");
 
+        this.store = new TraderStore(this);
+        this.store.init();
         loadTraders();
 
         this.traderManager = new TraderManager(this, traderKey);
         this.armorEffectManager = new ArmorEffectManager(this);
+        this.prompts = new Prompts(this);
 
         getServer().getPluginManager().registerEvents(traderManager, this);
+        getServer().getPluginManager().registerEvents(prompts, this);
+        getServer().getPluginManager().registerEvents(new MenuListener(), this);
 
         int checkSeconds = Math.max(1, getConfig().getInt("spawn.check-interval-seconds", 1));
         long checkTicks = checkSeconds * 20L;
 
-        // Cada "checkTicks": despawn por tiempo + revisar si toca spawnear
+        // Cada "checkTicks": despawn por tiempo, barra de tiempo y revisar si toca spawnear
         Bukkit.getScheduler().runTaskTimer(this, traderManager::tick, checkTicks, checkTicks);
         // Cada "checkTicks": efectos de armadura
         Bukkit.getScheduler().runTaskTimer(this, armorEffectManager::tick, checkTicks, checkTicks);
@@ -67,18 +76,25 @@ public final class CustomTraderPlugin extends JavaPlugin {
         }
 
         getLogger().info("CustomTrader habilitado: " + traders.size() + " aldeano(s), "
-                + allOffers.size() + " oferta(s) cargadas.");
+                + allOffers.size() + " oferta(s) cargadas. Usa /ct para abrir el menu.");
     }
 
     @Override
     public void onDisable() {
+        if (traderManager != null) traderManager.shutdown();
         getLogger().info("CustomTrader deshabilitado.");
     }
 
+    /** Guarda un ajuste en config.yml (usado por el menu de ajustes). */
+    public void saveSetting(String path, Object value) {
+        store.backupIfStale();
+        getConfig().set(path, value);
+        saveConfig();
+    }
+
     /**
-     * Lee la seccion "traders" del config.yml (o la vieja lista "trades" como
-     * un unico aldeano) y reconstruye las listas internas.
-     * Se puede llamar en caliente con /customtrader reload.
+     * Lee la seccion "traders" de traders.yml y reconstruye las listas internas.
+     * Se llama al arrancar, con /customtrader reload y despues de cada cambio del menu.
      */
     public void loadTraders() {
         traders.clear();
@@ -86,7 +102,7 @@ public final class CustomTraderPlugin extends JavaPlugin {
         managedEffectTypes.clear();
         legacyAmplifiers.clear();
 
-        ConfigurationSection section = getConfig().getConfigurationSection("traders");
+        ConfigurationSection section = store.config().getConfigurationSection("traders");
         if (section != null) {
             for (String id : section.getKeys(false)) {
                 ConfigurationSection s = section.getConfigurationSection(id);
@@ -101,17 +117,10 @@ public final class CustomTraderPlugin extends JavaPlugin {
                         s.getMapList("trades"));
                 if (type != null) traders.put(type.id, type);
             }
-        } else if (getConfig().isList("trades")) {
-            // Compatibilidad con el config.yml de la version 1.0.0
-            getLogger().warning("config.yml con formato viejo ('trades'). Funciona, pero borra el config.yml "
-                    + "y reinicia para generar el nuevo formato con 'traders'.");
-            TraderType type = buildTrader("mago", "Aldeano Mago", 1, "ARMORER",
-                    DEFAULT_ANNOUNCE, "", getConfig().getMapList("trades"));
-            if (type != null) traders.put(type.id, type);
         }
 
         if (traders.isEmpty()) {
-            getLogger().warning("No hay ningun aldeano valido definido en la seccion 'traders' de config.yml");
+            getLogger().warning("No hay ningun aldeano valido. Crea uno con /ct (menu) o revisa traders.yml");
         }
     }
 
@@ -119,7 +128,7 @@ public final class CustomTraderPlugin extends JavaPlugin {
                                    String announce, String despawnAnnounce, List<Map<?, ?>> rawOffers) {
         List<TradeOffer> offers = new ArrayList<>();
         for (Map<?, ?> map : rawOffers) {
-            TradeOffer offer = parseOffer(id, map);
+            TradeOffer offer = parseOffer(id, map, true);
             if (offer == null) continue;
             offers.add(offer);
             allOffers.add(offer);
@@ -135,13 +144,17 @@ public final class CustomTraderPlugin extends JavaPlugin {
         return new TraderType(id, displayName, weight, profession, announce, despawnAnnounce, offers);
     }
 
-    private TradeOffer parseOffer(String traderId, Map<?, ?> map) {
+    /**
+     * Convierte una oferta de traders.yml en un TradeOffer. Devuelve null si es invalida.
+     * Con log=false no escribe avisos en la consola (lo usa el menu).
+     */
+    public TradeOffer parseOffer(String traderId, Map<?, ?> map, boolean log) {
         try {
             String name = toStr(map.get("name"), "Item Especial");
             String colorName = toStr(map.get("color"), "white");
             String materialName = toStr(map.get("material"), "DIAMOND_CHESTPLATE");
             int amount = Math.max(1, Math.min(64, toInt(map.get("amount"), 1)));
-            int amplifier = toInt(map.get("amplifier"), 0);
+            int amplifier = Math.max(0, toInt(map.get("amplifier"), 0));
             int maxUses = Math.max(1, toInt(map.get("max-uses"), 5));
 
             String currencyName = toStr(map.get("currency"), "EMERALD");
@@ -150,13 +163,13 @@ public final class CustomTraderPlugin extends JavaPlugin {
 
             Material material = Material.matchMaterial(materialName);
             Material currency = Material.matchMaterial(currencyName);
-            if (material == null) {
-                getLogger().warning("[" + traderId + "] Material invalido '" + materialName
+            if (material == null || material.isAir() || !material.isItem()) {
+                if (log) getLogger().warning("[" + traderId + "] Material invalido '" + materialName
                         + "' en la oferta '" + name + "' (se ignora esta oferta)");
                 return null;
             }
-            if (currency == null) {
-                getLogger().warning("[" + traderId + "] Moneda invalida '" + currencyName
+            if (currency == null || currency.isAir() || !currency.isItem()) {
+                if (log) getLogger().warning("[" + traderId + "] Moneda invalida '" + currencyName
                         + "' en la oferta '" + name + "' (se ignora esta oferta)");
                 return null;
             }
@@ -183,7 +196,7 @@ public final class CustomTraderPlugin extends JavaPlugin {
                 effectKeyValue = String.valueOf(rawEffect).toLowerCase(Locale.ROOT);
                 effectType = Registry.POTION_EFFECT_TYPE.get(NamespacedKey.minecraft(effectKeyValue));
                 if (effectType == null) {
-                    getLogger().warning("[" + traderId + "] Efecto invalido '" + effectKeyValue
+                    if (log) getLogger().warning("[" + traderId + "] Efecto invalido '" + effectKeyValue
                             + "' en la oferta '" + name + "' (se ignora esta oferta)");
                     return null;
                 }
@@ -192,7 +205,7 @@ public final class CustomTraderPlugin extends JavaPlugin {
             return new TradeOffer(name, colorName, material, amount, enchants,
                     effectType, effectKeyValue, amplifier, currency, price, maxUses);
         } catch (Exception ex) {
-            getLogger().warning("[" + traderId + "] Error leyendo una oferta de config.yml: " + ex.getMessage());
+            if (log) getLogger().warning("[" + traderId + "] Error leyendo una oferta: " + ex.getMessage());
             return null;
         }
     }
@@ -221,6 +234,18 @@ public final class CustomTraderPlugin extends JavaPlugin {
 
     public NamespacedKey getTraderKey() {
         return traderKey;
+    }
+
+    public TraderStore getStore() {
+        return store;
+    }
+
+    public TraderManager getTraderManager() {
+        return traderManager;
+    }
+
+    public Prompts getPrompts() {
+        return prompts;
     }
 
     public Map<String, TraderType> getTraders() {

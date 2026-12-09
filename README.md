@@ -1,43 +1,56 @@
-# CustomTrader 1.1 - plugin para Purpur 26.3
+# CustomTrader 1.2 - plugin para Purpur 26.3
 
-Aldeanos comerciantes temporales que aparecen cerca del spawn con items de
-efecto infinito (o cualquier item que configures).
+Aldeanos comerciantes temporales que aparecen cerca del spawn y venden lo que
+tu quieras (por defecto, armaduras con efecto de pocion infinito).
+
+## Lo mas importante: el menu
+
+Escribe **`/ct`** dentro del juego (necesitas ser OP). Desde el menu puedes:
+
+- **Crear aldeanos** con plantillas (mago de armaduras, herrero, mercader de tesoros o en blanco).
+- **Editar cada aldeano**: nombre, profesion, probabilidad, mensajes de aparicion y despedida.
+- **Editar sus ofertas**: item (usando el que llevas en la mano, con sus encantamientos),
+  nombre, color, cantidad, encantamientos, efecto infinito y su nivel, moneda, precio y usos.
+- **Ajustes generales**: cada cuanto aparece, cuanto dura, maximo a la vez, tamano y centro de la
+  zona (con un boton "usar mi posicion") y los extras.
+- **Probar**: generar un aldeano ahora, ir hasta el, ver sus coordenadas o quitarlos.
+
+Todo se guarda solo y se aplica al instante. No hace falta tocar ningun archivo.
 
 ## Como funciona
 
-- Cuando el servidor lleva **2 horas encendido** aparece un aldeano (y luego
-  uno cada 2 horas). Si el servidor se reinicia, la cuenta empieza de nuevo.
-- Al aparecer se avisa en el chat **sin coordenadas** (el mensaje es editable).
-- El aldeano **brilla** (glowing) para que los jugadores lo encuentren.
-- Se va solo a los **20 minutos** de haber aparecido.
-- Puedes definir **varios aldeanos** en `config.yml`, cada uno con su nombre,
-  mensaje, ofertas y precios. En cada aparicion sale uno al azar.
+- Cuando el servidor lleva 2 horas encendido aparece un aldeano (y luego uno cada 2 horas).
+  Si el servidor se reinicia, la cuenta empieza de nuevo.
+- Al aparecer se avisa en el chat **sin coordenadas**, con titulo en pantalla y sonido de campana.
+- El aldeano **brilla** y hay una **barra de tiempo** arriba con lo que le queda.
+- Es invulnerable y se va solo a los 20 minutos.
+- En cada aparicion sale uno al azar entre los que hayas creado (el "peso" decide cuales salen mas).
 
-Todos los tiempos, mensajes, precios y ofertas se editan en
-`plugins/CustomTrader/config.yml` y se aplican con `/customtrader reload`.
+Todos los tiempos y extras se pueden cambiar en el menu (o en `config.yml`).
 
-## Compilar (GitHub Actions)
+## Archivos
 
-Sube estos archivos al repo (`pom.xml`, `README.md` y la carpeta `src`).
-El workflow `.github/workflows/build.yml` ya existente compila solo y deja el
-jar en `build-output/CustomTrader.jar`. Si falla, el error queda en
-`build-output/build-log.txt`.
+| Archivo | Para que sirve |
+|---|---|
+| `plugins/CustomTrader/config.yml` | Tiempos, zona y extras |
+| `plugins/CustomTrader/traders.yml` | Los aldeanos y sus ofertas (lo escribe el menu) |
+| `plugins/CustomTrader/backups/` | Copias de seguridad automaticas (se guardan las ultimas 15) |
 
 ## Instalar
 
 1. Copia `CustomTrader.jar` a `plugins/` y reinicia el servidor.
-2. **Si ya tenias la version 1.0.0**, borra `plugins/CustomTrader/config.yml`
-   antes de arrancar para que se genere el nuevo formato (el viejo todavia
-   funciona, pero sin los mensajes nuevos).
+2. Si venias de la version 1.1, tus aldeanos se pasan solos a `traders.yml`.
+3. Abre el menu con `/ct`.
 
 ## Comandos (permiso `customtrader.admin`, por defecto OP)
 
 | Comando | Que hace |
 |---|---|
-| `/ct reload` | Recarga el config.yml |
-| `/ct spawn [id]` | Genera un aldeano ahora (opcional: de un tipo concreto). Muestra las coordenadas solo a quien lo ejecuta |
+| `/ct` o `/ct menu` | Abre el menu |
+| `/ct reload` | Recarga config.yml y traders.yml (si los editaste a mano) |
+| `/ct spawn [id]` | Genera un aldeano ahora (opcional: de un tipo concreto) |
 | `/ct count` | Cuantos aldeanos hay activos |
-| `/ct where` | Coordenadas de los aldeanos activos y cuanto les falta para irse (solo admins) |
+| `/ct where` | Coordenadas de los aldeanos activos y cuanto les falta para irse |
 | `/ct tp` | Te teletransporta al aldeano activo |
 | `/ct next` | Tiempo que falta para el proximo spawn automatico |
 | `/ct clear` | Elimina todos los aldeanos activos |
@@ -46,7 +59,9 @@ jar en `build-output/CustomTrader.jar`. Si falla, el error queda en
 
 ## Notas
 
-- Un efecto de armadura se quita al sacar la pieza aunque el mismo efecto
-  venga de otra fuente (pocion, baliza): el plugin controla el efecto por tipo.
-- Si un aldeano estaba en una zona descargada cuando le toco irse, se elimina
-  al volver a cargarse esa zona.
+- Para vender un item con sus encantamientos: sostenlo en la mano **antes** de abrir el menu y
+  usa el boton "Item que vende".
+- Los textos (nombres, mensajes) se escriben en el chat; lo que escribes solo lo ves tu.
+- Un efecto de armadura se quita al sacar la pieza aunque el mismo efecto venga de otra fuente
+  (pocion, baliza): el plugin controla el efecto por tipo.
+- Si un aldeano estaba en una zona descargada cuando le toco irse, se elimina al volver a cargarse.

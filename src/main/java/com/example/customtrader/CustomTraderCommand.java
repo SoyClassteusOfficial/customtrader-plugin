@@ -1,5 +1,6 @@
 package com.example.customtrader;
 
+import com.example.customtrader.gui.MainMenu;
 import org.bukkit.Location;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -28,13 +29,26 @@ public class CustomTraderCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            sendUso(sender);
+            if (sender instanceof Player player) {
+                openMenu(player);
+            } else {
+                sendUso(sender);
+            }
             return true;
         }
 
         switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "menu": {
+                if (sender instanceof Player player) {
+                    openMenu(player);
+                } else {
+                    sender.sendMessage("El menu solo se puede abrir dentro del juego.");
+                }
+                return true;
+            }
             case "reload": {
                 plugin.reloadConfig();
+                plugin.getStore().reload();
                 plugin.loadTraders();
                 sender.sendMessage(PREFIX + "§aConfiguracion recargada (" + plugin.getTraders().size()
                         + " aldeano(s), " + plugin.getAllOffers().size() + " oferta(s)).");
@@ -154,14 +168,19 @@ public class CustomTraderCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    private void openMenu(Player player) {
+        plugin.getStore().backupIfStale();
+        new MainMenu(plugin, player).open();
+    }
+
     private void sendUso(CommandSender sender) {
-        sender.sendMessage(PREFIX + "§7Uso: /customtrader <reload|spawn [id]|count|where|tp|next|clear|list|give [numero]>");
+        sender.sendMessage(PREFIX + "§7Uso: /customtrader §f(sin nada = abre el menu) §7o <menu|reload|spawn [id]|count|where|tp|next|clear|list|give [numero]>");
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            return List.of("reload", "spawn", "count", "where", "tp", "next", "clear", "list", "give");
+            return List.of("menu", "reload", "spawn", "count", "where", "tp", "next", "clear", "list", "give");
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("spawn")) {
             return new ArrayList<>(plugin.getTraders().keySet());
