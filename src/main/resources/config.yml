@@ -1,54 +1,122 @@
 # ============================================================
-#  CustomTrader - configuracion
-#  Podes editar este archivo y despues correr "/customtrader reload"
-#  (no hace falta recompilar ni reiniciar el servidor)
+#  CustomTrader 1.1 - configuracion
+#  Edita este archivo y despues corre "/customtrader reload"
+#  (no hace falta recompilar ni reiniciar el servidor).
+#
+#  Los mensajes aceptan colores con &  (ej. &d = rosa, &f = blanco,
+#  &l = negrita) y colores hex con &#RRGGBB.
 # ============================================================
 
 spawn:
-  world: world                  # nombre EXACTO del mundo (como aparece en /mv list o la carpeta del mundo)
-  center-x: 172                 # X real de tu spawn
-  center-z: -77                 # Z real de tu spawn
-  half-size: 500                # mitad del lado del cuadrado (500 = zona total de 1000x1000)
-  max-traders: 3                # cuantos aldeanos como maximo a la vez
-  spawn-interval-seconds: 60    # cada cuanto intenta generar uno nuevo
-  check-interval-seconds: 1     # cada cuanto revisa despawn + efectos de armadura
+  world: world                  # nombre EXACTO de la carpeta del mundo
+  center-x: 172                 # X de tu spawn
+  center-z: -77                 # Z de tu spawn
+  half-size: 500                # mitad del lado del cuadrado (500 = zona de 1000x1000)
 
-# Efectos validos (nombre en ingles, tal como los usa el juego):
-# RESISTANCE, STRENGTH, REGENERATION, SPEED, JUMP_BOOST, FIRE_RESISTANCE,
-# WATER_BREATHING, NIGHT_VISION, INVISIBILITY, HASTE, SATURATION, etc.
-trades:
-  - name: "Coraza de Resistencia"
-    color: aqua
-    material: DIAMOND_CHESTPLATE
-    protection-level: 4
-    effect: RESISTANCE
-    amplifier: 1
-    price-emeralds: 32
-    max-uses: 5
+  interval-minutes: 120         # cada cuanto aparece un aldeano, contado desde que el
+                                # servidor se enciende (120 = 2 horas). Si el servidor
+                                # se reinicia, la cuenta empieza de nuevo.
+  lifetime-minutes: 20          # a los cuantos minutos de aparecer se va. 0 = nunca se va.
+  max-traders: 1                # maximo de aldeanos a la vez (si ya hay, se salta el spawn)
+  glowing: true                 # true = el aldeano brilla (se ve a traves de paredes)
+  check-interval-seconds: 1     # cada cuanto revisa despawn y efectos de armadura
 
-  - name: "Grebas de Fuerza"
-    color: red
-    material: DIAMOND_LEGGINGS
-    protection-level: 4
-    effect: STRENGTH
-    amplifier: 1
-    price-emeralds: 32
-    max-uses: 5
+# ------------------------------------------------------------
+#  ALDEANOS
+#  Cada bloque de abajo es un tipo de aldeano. En cada aparicion se
+#  elige UNO al azar (los de mayor "weight" salen mas seguido).
+#  Para agregar otro, copia un bloque completo y cambia el id
+#  (la palabra sin espacios antes de los dos puntos).
+#
+#  Campos de cada aldeano:
+#    display-name      nombre interno (se muestra en /ct list)
+#    weight            probabilidad relativa de salir (1, 2, 3...)
+#    profession        ARMORER, LIBRARIAN, CLERIC, BUTCHER, FARMER, TOOLSMITH...
+#    announce          mensaje al chat cuando aparece (SIN coordenadas)
+#    despawn-announce  mensaje al chat cuando se va (dejalo "" para no avisar)
+#    trades            lista de ofertas
+#
+#  Campos de cada oferta:
+#    name, color       nombre del item y su color (aqua, red, light_purple, yellow, gold...)
+#    material          item que vende (DIAMOND_CHESTPLATE, NETHERITE_SWORD, GOLDEN_APPLE...)
+#    amount            cantidad que entrega (por defecto 1)
+#    enchantments      encantamientos: nombre en ingles -> nivel (protection: 4, sharpness: 5...)
+#    effect            (opcional) efecto infinito al llevarlo puesto en una ranura de armadura:
+#                      RESISTANCE, STRENGTH, REGENERATION, SPEED, JUMP_BOOST, FIRE_RESISTANCE,
+#                      WATER_BREATHING, NIGHT_VISION, INVISIBILITY, HASTE, SATURATION...
+#    amplifier         nivel del efecto menos 1 (0 = nivel I, 1 = nivel II)
+#    currency          item con el que se paga (por defecto EMERALD)
+#    price             cantidad de ese item (1 a 64)
+#    max-uses          veces que se puede comprar antes de agotarse
+# ------------------------------------------------------------
+traders:
 
-  - name: "Yelmo de Regeneracion"
-    color: light_purple
-    material: DIAMOND_HELMET
-    protection-level: 4
-    effect: REGENERATION
-    amplifier: 0
-    price-emeralds: 24
-    max-uses: 5
+  mago:
+    display-name: "Aldeano Mago"
+    weight: 1
+    profession: ARMORER
+    announce: "&d✦ &f¡El &dAldeano Mago &fha aparecido cerca del spawn!"
+    despawn-announce: "&7El Aldeano Mago se ha marchado..."
+    trades:
+      - name: "Coraza de Resistencia"
+        color: aqua
+        material: DIAMOND_CHESTPLATE
+        enchantments:
+          protection: 4
+        effect: RESISTANCE
+        amplifier: 1
+        currency: EMERALD
+        price: 32
+        max-uses: 5
 
-  - name: "Botas Veloces"
-    color: yellow
-    material: DIAMOND_BOOTS
-    protection-level: 4
-    effect: SPEED
-    amplifier: 1
-    price-emeralds: 24
-    max-uses: 5
+      - name: "Grebas de Fuerza"
+        color: red
+        material: DIAMOND_LEGGINGS
+        enchantments:
+          protection: 4
+        effect: STRENGTH
+        amplifier: 1
+        currency: EMERALD
+        price: 32
+        max-uses: 5
+
+      - name: "Yelmo de Regeneracion"
+        color: light_purple
+        material: DIAMOND_HELMET
+        enchantments:
+          protection: 4
+        effect: REGENERATION
+        amplifier: 0
+        currency: EMERALD
+        price: 24
+        max-uses: 5
+
+      - name: "Botas Veloces"
+        color: yellow
+        material: DIAMOND_BOOTS
+        enchantments:
+          protection: 4
+        effect: SPEED
+        amplifier: 1
+        currency: EMERALD
+        price: 24
+        max-uses: 5
+
+  # EJEMPLO de un segundo aldeano (quita los # para activarlo):
+  #
+  # herrero:
+  #   display-name: "Herrero Errante"
+  #   weight: 1
+  #   profession: TOOLSMITH
+  #   announce: "&6⚒ &f¡Un &6Herrero Errante &fha llegado cerca del spawn!"
+  #   despawn-announce: ""
+  #   trades:
+  #     - name: "Espada Afilada"
+  #       color: gold
+  #       material: DIAMOND_SWORD
+  #       enchantments:
+  #         sharpness: 5
+  #         unbreaking: 3
+  #       currency: DIAMOND
+  #       price: 12
+  #       max-uses: 3

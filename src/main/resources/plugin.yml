@@ -1,14 +1,14 @@
 name: CustomTrader
-version: '1.0.0'
+version: '1.1.0'
 main: com.example.customtrader.CustomTraderPlugin
 api-version: '26.3'
-description: Aldeano comerciante regional con armaduras de efecto infinito
+description: Aldeanos comerciantes temporales con items de efecto infinito
 author: TuNombre
 
 commands:
   customtrader:
     description: Comandos de administracion de CustomTrader
-    usage: /customtrader <reload|spawn|count|give>
+    usage: /customtrader <reload|spawn|count|next|clear|list|give>
     permission: customtrader.admin
     aliases: [ct]
 
