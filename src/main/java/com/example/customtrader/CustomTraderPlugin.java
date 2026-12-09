@@ -80,11 +80,11 @@ public final class CustomTraderPlugin extends JavaPlugin {
 
         for (Map<?, ?> map : rawList) {
             try {
-                String name = String.valueOf(map.getOrDefault("name", "Pieza Encantada"));
-                String colorName = String.valueOf(map.getOrDefault("color", "white"));
-                String materialName = String.valueOf(map.getOrDefault("material", "DIAMOND_CHESTPLATE"));
+                String name = toStr(map.get("name"), "Pieza Encantada");
+                String colorName = toStr(map.get("color"), "white");
+                String materialName = toStr(map.get("material"), "DIAMOND_CHESTPLATE");
                 int protectionLevel = toInt(map.get("protection-level"), 4);
-                String effectName = String.valueOf(map.getOrDefault("effect", "RESISTANCE")).toLowerCase(Locale.ROOT);
+                String effectName = toStr(map.get("effect"), "RESISTANCE").toLowerCase(Locale.ROOT);
                 int amplifier = toInt(map.get("amplifier"), 0);
                 int priceEmeralds = toInt(map.get("price-emeralds"), 32);
                 int maxUses = toInt(map.get("max-uses"), 5);
@@ -112,6 +112,10 @@ public final class CustomTraderPlugin extends JavaPlugin {
                 getLogger().warning("Error leyendo una oferta de config.yml: " + ex.getMessage());
             }
         }
+    }
+
+    private String toStr(Object o, String def) {
+        return o != null ? String.valueOf(o) : def;
     }
 
     private int toInt(Object o, int def) {
