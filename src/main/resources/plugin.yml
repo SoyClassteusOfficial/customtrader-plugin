@@ -8,7 +8,7 @@ author: TuNombre
 commands:
   customtrader:
     description: Comandos de administracion de CustomTrader
-    usage: /customtrader <reload|spawn|count|next|clear|list|give>
+    usage: /customtrader <reload|spawn|count|where|tp|next|clear|list|give>
     permission: customtrader.admin
     aliases: [ct]
 

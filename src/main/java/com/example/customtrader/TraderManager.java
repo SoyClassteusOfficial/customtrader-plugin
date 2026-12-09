@@ -120,6 +120,32 @@ public class TraderManager implements Listener {
         return count;
     }
 
+    /** Lista los aldeanos nuestros que estan vivos ahora mismo (en zonas cargadas). */
+    public List<Villager> findTraders() {
+        List<Villager> result = new ArrayList<>();
+        World world = getWorld();
+        if (world == null) return result;
+        for (Villager villager : world.getEntitiesByClass(Villager.class)) {
+            if (isOurs(villager)) result.add(villager);
+        }
+        return result;
+    }
+
+    /** Id del tipo de aldeano (ej. "mago"), o "?" si no se sabe. */
+    public String typeIdOf(Villager villager) {
+        String id = villager.getPersistentDataContainer().get(typeKey, PersistentDataType.STRING);
+        return id != null ? id : "?";
+    }
+
+    /** Millis que le quedan al aldeano antes de irse; -1 si no se va por tiempo. */
+    public long remainingMillis(Villager villager) {
+        long lifetime = lifetimeMillis();
+        if (lifetime <= 0) return -1L;
+        Long spawned = villager.getPersistentDataContainer().get(spawnedKey, PersistentDataType.LONG);
+        if (spawned == null) return 0L;
+        return Math.max(0L, lifetime - (System.currentTimeMillis() - spawned));
+    }
+
     /** Elimina todos los aldeanos nuestros (sin mensaje). Devuelve cuantos habia. */
     public int clearAll() {
         World world = getWorld();

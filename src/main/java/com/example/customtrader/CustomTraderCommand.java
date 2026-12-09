@@ -70,6 +70,35 @@ public class CustomTraderCommand implements CommandExecutor, TabCompleter {
                         + (minutes % 60) + " min.");
                 return true;
             }
+            case "where": {
+                List<Villager> found = traderManager.findTraders();
+                if (found.isEmpty()) {
+                    sender.sendMessage(PREFIX + "§7No hay ningun aldeano activo ahora mismo (o esta en una zona descargada).");
+                    return true;
+                }
+                for (Villager v : found) {
+                    Location l = v.getLocation();
+                    long remaining = traderManager.remainingMillis(v);
+                    String time = remaining < 0 ? "sin limite" : ((remaining + 59_999L) / 60_000L) + " min";
+                    sender.sendMessage(PREFIX + "§f" + traderManager.typeIdOf(v) + " §7en X=" + l.getBlockX()
+                            + " Y=" + l.getBlockY() + " Z=" + l.getBlockZ() + " §7(se va en ~" + time + ")");
+                }
+                return true;
+            }
+            case "tp": {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage("Este comando solo lo puede usar un jugador dentro del juego.");
+                    return true;
+                }
+                List<Villager> found = traderManager.findTraders();
+                if (found.isEmpty()) {
+                    sender.sendMessage(PREFIX + "§7No hay ningun aldeano activo ahora mismo (o esta en una zona descargada).");
+                    return true;
+                }
+                player.teleport(found.get(0).getLocation());
+                sender.sendMessage(PREFIX + "§aTeletransportado al aldeano.");
+                return true;
+            }
             case "clear": {
                 int removed = traderManager.clearAll();
                 sender.sendMessage(PREFIX + "§aAldeanos eliminados: " + removed);
@@ -126,13 +155,13 @@ public class CustomTraderCommand implements CommandExecutor, TabCompleter {
     }
 
     private void sendUso(CommandSender sender) {
-        sender.sendMessage(PREFIX + "§7Uso: /customtrader <reload|spawn [id]|count|next|clear|list|give [numero]>");
+        sender.sendMessage(PREFIX + "§7Uso: /customtrader <reload|spawn [id]|count|where|tp|next|clear|list|give [numero]>");
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            return List.of("reload", "spawn", "count", "next", "clear", "list", "give");
+            return List.of("reload", "spawn", "count", "where", "tp", "next", "clear", "list", "give");
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("spawn")) {
             return new ArrayList<>(plugin.getTraders().keySet());

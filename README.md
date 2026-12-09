@@ -37,6 +37,8 @@ jar en `build-output/CustomTrader.jar`. Si falla, el error queda en
 | `/ct reload` | Recarga el config.yml |
 | `/ct spawn [id]` | Genera un aldeano ahora (opcional: de un tipo concreto). Muestra las coordenadas solo a quien lo ejecuta |
 | `/ct count` | Cuantos aldeanos hay activos |
+| `/ct where` | Coordenadas de los aldeanos activos y cuanto les falta para irse (solo admins) |
+| `/ct tp` | Te teletransporta al aldeano activo |
 | `/ct next` | Tiempo que falta para el proximo spawn automatico |
 | `/ct clear` | Elimina todos los aldeanos activos |
 | `/ct list` | Lista los aldeanos definidos |
