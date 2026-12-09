@@ -65,10 +65,20 @@ public class TraderStore {
                 fresh.createSection("traders", all);
             }
 
+            boolean migrated = old != null || plugin.getConfig().isList("trades");
             try {
                 fresh.save(file);
             } catch (IOException e) {
                 plugin.getLogger().warning("No se pudo crear traders.yml: " + e.getMessage());
+                migrated = false;
+            }
+
+            if (migrated) {
+                // Los aldeanos ya viven en traders.yml: se quitan de config.yml para que no queden duplicados.
+                backupNow();
+                plugin.getConfig().set("traders", null);
+                plugin.getConfig().set("trades", null);
+                plugin.saveConfig();
             }
         }
         reload();
