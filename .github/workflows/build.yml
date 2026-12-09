@@ -5,6 +5,9 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,11 +23,30 @@ jobs:
           cache: 'maven'
 
       - name: Compilar con Maven
-        run: mvn -B clean package
+        id: build
+        run: |
+          set +e
+          mvn -B clean package > build-log.txt 2>&1
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          set -e
 
-      - name: Subir el .jar compilado
-        uses: actions/upload-artifact@v4
-        with:
-          name: CustomTrader-jar
-          path: target/CustomTrader.jar
-          if-no-files-found: error
+      - name: Guardar resultado en el repo (jar o log de error)
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          mkdir -p build-output
+          if [ "${{ steps.build.outputs.exit_code }}" = "0" ]; then
+            cp target/CustomTrader.jar build-output/CustomTrader.jar
+            rm -f build-output/build-log.txt
+          else
+            cp build-log.txt build-output/build-log.txt
+            rm -f build-output/CustomTrader.jar
+          fi
+          git add -f build-output
+          git commit -m "Resultado automatico de build [skip ci]" || echo "Nada para commitear"
+          git push
+
+      - name: Marcar el job como fallido si correspondia
+        if: steps.build.outputs.exit_code != '0'
+        run: exit 1
