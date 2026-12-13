@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Editar los encantamientos de una oferta (todos los que existen en el juego). */
+/** Editar los encantamientos de una oferta (todos los que existen en el juego, con buscador). */
 public class EnchantMenu extends Menu {
 
     private static final int PER_PAGE = 45;
@@ -20,12 +20,20 @@ public class EnchantMenu extends Menu {
     private final String traderId;
     private final int index;
     private int page;
+    /** lo que se busco; vacio = todos los encantamientos */
+    private final String filter;
 
     public EnchantMenu(CustomTraderPlugin plugin, Player player, String traderId, int index, int page) {
+        this(plugin, player, traderId, index, page, "");
+    }
+
+    public EnchantMenu(CustomTraderPlugin plugin, Player player, String traderId, int index, int page,
+                       String filter) {
         super(plugin, player, 54, "&8CustomTrader &7» &0Encantamientos");
         this.traderId = traderId;
         this.index = index;
         this.page = page;
+        this.filter = filter == null ? "" : filter.trim();
     }
 
     private Map<String, Integer> current() {
@@ -47,11 +55,16 @@ public class EnchantMenu extends Menu {
     protected void build() {
         Map<String, Integer> have = current();
 
+        // Sin busqueda: todos, por orden alfabetico. Con busqueda: los que coinciden, los mas parecidos primero.
         List<Enchantment> all = new ArrayList<>();
-        for (Enchantment e : Registry.ENCHANTMENT) {
-            all.add(e);
+        if (filter.isEmpty()) {
+            for (Enchantment e : Registry.ENCHANTMENT) {
+                all.add(e);
+            }
+            all.sort(Comparator.comparing((Enchantment e) -> e.getKey().getKey()));
+        } else {
+            all.addAll(SearchDict.enchantments(filter));
         }
-        all.sort(Comparator.comparing((Enchantment e) -> e.getKey().getKey()));
 
         int pages = Math.max(1, (all.size() + PER_PAGE - 1) / PER_PAGE);
         if (page >= pages) page = pages - 1;
@@ -98,6 +111,32 @@ public class EnchantMenu extends Menu {
                         });
                         refresh();
                     });
+        }
+
+        if (all.isEmpty()) {
+            set(22, Gui.icon(Material.BARRIER, "&cSin resultados",
+                    "&7Ningún encantamiento coincide con", "&f" + Gui.cut(filter, 30)));
+        }
+
+        // Buscador: abre un yunque para escribir
+        List<String> searchLore = new ArrayList<>();
+        searchLore.add("&7Escribe parte del nombre, en español");
+        searchLore.add("&7o en inglés. Ej: &fproteccion&7, &ffilo&7, &fmending");
+        searchLore.add("");
+        if (!filter.isEmpty()) {
+            searchLore.add("&7Búsqueda: &f" + Gui.cut(filter, 24));
+            searchLore.add("&7Resultados: &f" + all.size());
+            searchLore.add("");
+        }
+        searchLore.add("&eClic para buscar");
+        set(47, Gui.icon(Material.COMPASS, "&b&lBuscar encantamiento", searchLore), c ->
+                plugin.getAnvilSearch().ask(player, "&8Buscar encantamiento", filter,
+                        text -> new EnchantMenu(plugin, player, traderId, index, 0, text).open(),
+                        () -> new EnchantMenu(plugin, player, traderId, index, page, filter).open()));
+
+        if (!filter.isEmpty()) {
+            set(51, Gui.icon(Material.REDSTONE, "&c&lQuitar búsqueda", "&7Vuelve a mostrar todos."),
+                    c -> new EnchantMenu(plugin, player, traderId, index, 0, "").open());
         }
 
         back(49, () -> new OfferMenu(plugin, player, traderId, index));

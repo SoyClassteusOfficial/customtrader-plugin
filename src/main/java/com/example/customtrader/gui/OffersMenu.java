@@ -1,6 +1,7 @@
 package com.example.customtrader.gui;
 
 import com.example.customtrader.CustomTraderPlugin;
+import com.example.customtrader.EffectMode;
 import com.example.customtrader.Presets;
 import com.example.customtrader.TradeOffer;
 import com.example.customtrader.TraderStore;
@@ -47,6 +48,8 @@ public class OffersMenu extends Menu {
                 lore.add("&7Usos máximos: &f" + offer.maxUses);
                 if (offer.effectKeyValue != null) {
                     lore.add("&7Efecto: &d" + Gui.effectLabel(offer.effectKeyValue) + " " + Gui.roman(offer.amplifier + 1));
+                    lore.add("&7Activación: &f" + Gui.modeLabel(offer.effectMode.key)
+                            + (offer.effectMode == EffectMode.COST ? " &7(bloquea &f" + offer.blockSlots + "&7)" : ""));
                 }
                 lore.add("");
                 lore.add("&eClic para editar");

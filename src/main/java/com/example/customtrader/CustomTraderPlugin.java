@@ -1,7 +1,9 @@
 package com.example.customtrader;
 
+import com.example.customtrader.gui.AnvilSearch;
 import com.example.customtrader.gui.MenuListener;
 import com.example.customtrader.gui.Prompts;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -11,6 +13,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffectType;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -27,6 +30,9 @@ public final class CustomTraderPlugin extends JavaPlugin {
     private NamespacedKey effectKey;
     private NamespacedKey ampKey;
     private NamespacedKey traderKey;
+    private NamespacedKey modeKey;
+    private NamespacedKey slotsKey;
+    private NamespacedKey barrierKey;
 
     /** id (en minusculas) -> tipo de aldeano, en el orden de traders.yml */
     private final Map<String, TraderType> traders = new LinkedHashMap<>();
@@ -38,8 +44,10 @@ public final class CustomTraderPlugin extends JavaPlugin {
 
     private TraderStore store;
     private TraderManager traderManager;
-    private ArmorEffectManager armorEffectManager;
+    private ItemEffectManager itemEffectManager;
+    private SlotBlocker slotBlocker;
     private Prompts prompts;
+    private AnvilSearch anvilSearch;
 
     @Override
     public void onEnable() {
@@ -48,17 +56,24 @@ public final class CustomTraderPlugin extends JavaPlugin {
         this.effectKey = new NamespacedKey(this, "ct_effect");
         this.ampKey = new NamespacedKey(this, "ct_amp");
         this.traderKey = new NamespacedKey(this, "ct_trader");
+        this.modeKey = new NamespacedKey(this, "ct_mode");
+        this.slotsKey = new NamespacedKey(this, "ct_slots");
+        this.barrierKey = new NamespacedKey(this, "ct_barrier");
 
         this.store = new TraderStore(this);
         this.store.init();
         loadTraders();
 
         this.traderManager = new TraderManager(this, traderKey);
-        this.armorEffectManager = new ArmorEffectManager(this);
+        this.slotBlocker = new SlotBlocker(this);
+        this.itemEffectManager = new ItemEffectManager(this, slotBlocker);
         this.prompts = new Prompts(this);
+        this.anvilSearch = new AnvilSearch(this);
 
         getServer().getPluginManager().registerEvents(traderManager, this);
         getServer().getPluginManager().registerEvents(prompts, this);
+        getServer().getPluginManager().registerEvents(anvilSearch, this);
+        getServer().getPluginManager().registerEvents(slotBlocker, this);
         getServer().getPluginManager().registerEvents(new MenuListener(), this);
 
         int checkSeconds = Math.max(1, getConfig().getInt("spawn.check-interval-seconds", 1));
@@ -66,8 +81,8 @@ public final class CustomTraderPlugin extends JavaPlugin {
 
         // Cada "checkTicks": despawn por tiempo, barra de tiempo y revisar si toca spawnear
         Bukkit.getScheduler().runTaskTimer(this, traderManager::tick, checkTicks, checkTicks);
-        // Cada "checkTicks": efectos de armadura
-        Bukkit.getScheduler().runTaskTimer(this, armorEffectManager::tick, checkTicks, checkTicks);
+        // Cada "checkTicks": efectos de los items y slots bloqueados
+        Bukkit.getScheduler().runTaskTimer(this, itemEffectManager::tick, checkTicks, checkTicks);
 
         CustomTraderCommand executor = new CustomTraderCommand(this, traderManager);
         if (getCommand("customtrader") != null) {
@@ -82,6 +97,8 @@ public final class CustomTraderPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (traderManager != null) traderManager.shutdown();
+        if (anvilSearch != null) anvilSearch.closeAll();
+        if (slotBlocker != null) slotBlocker.clearAll();
         getLogger().info("CustomTrader deshabilitado.");
     }
 
@@ -188,6 +205,14 @@ public final class CustomTraderPlugin extends JavaPlugin {
             int legacyProtection = toInt(map.get("protection-level"), 0);
             if (legacyProtection > 0) enchants.putIfAbsent("protection", legacyProtection);
 
+            // Decoraciones del nombre: bold, italic, underlined, strikethrough, obfuscated
+            Set<TextDecoration> decorations = EnumSet.noneOf(TextDecoration.class);
+            for (TextDecoration decoration : TextDecoration.values()) {
+                if (toBool(map.get(decoration.name().toLowerCase(Locale.ROOT)), false)) {
+                    decorations.add(decoration);
+                }
+            }
+
             // Efecto: opcional
             PotionEffectType effectType = null;
             String effectKeyValue = null;
@@ -202,8 +227,13 @@ public final class CustomTraderPlugin extends JavaPlugin {
                 }
             }
 
-            return new TradeOffer(name, colorName, material, amount, enchants,
-                    effectType, effectKeyValue, amplifier, currency, price, maxUses);
+            // Cuando esta activo el efecto (si falta: armadura, como siempre) y, para los
+            // items con costo, cuantos slots bloquea
+            EffectMode effectMode = EffectMode.fromKey(toStr(map.get("effect-mode"), "armor"));
+            int blockSlots = Math.max(1, Math.min(TradeOffer.MAX_BLOCK_SLOTS, toInt(map.get("block-slots"), 1)));
+
+            return new TradeOffer(name, colorName, decorations, material, amount, enchants,
+                    effectType, effectKeyValue, amplifier, effectMode, blockSlots, currency, price, maxUses);
         } catch (Exception ex) {
             if (log) getLogger().warning("[" + traderId + "] Error leyendo una oferta: " + ex.getMessage());
             return null;
@@ -224,6 +254,12 @@ public final class CustomTraderPlugin extends JavaPlugin {
         }
     }
 
+    private boolean toBool(Object o, boolean def) {
+        if (o instanceof Boolean) return (Boolean) o;
+        if (o == null) return def;
+        return Boolean.parseBoolean(o.toString());
+    }
+
     public NamespacedKey getEffectKey() {
         return effectKey;
     }
@@ -236,6 +272,18 @@ public final class CustomTraderPlugin extends JavaPlugin {
         return traderKey;
     }
 
+    public NamespacedKey getModeKey() {
+        return modeKey;
+    }
+
+    public NamespacedKey getSlotsKey() {
+        return slotsKey;
+    }
+
+    public NamespacedKey getBarrierKey() {
+        return barrierKey;
+    }
+
     public TraderStore getStore() {
         return store;
     }
@@ -246,6 +294,10 @@ public final class CustomTraderPlugin extends JavaPlugin {
 
     public Prompts getPrompts() {
         return prompts;
+    }
+
+    public AnvilSearch getAnvilSearch() {
+        return anvilSearch;
     }
 
     public Map<String, TraderType> getTraders() {

@@ -454,9 +454,7 @@ public class TraderManager implements Listener {
         ItemStack item = new ItemStack(offer.material, offer.amount);
         ItemMeta meta = item.getItemMeta();
 
-        meta.displayName(Component.text(offer.name)
-                .color(resolveColor(offer.colorName))
-                .decoration(TextDecoration.ITALIC, false));
+        meta.displayName(styledName(offer));
 
         for (Map.Entry<String, Integer> entry : offer.enchantments.entrySet()) {
             Enchantment enchantment = Registry.ENCHANTMENT.get(NamespacedKey.minecraft(entry.getKey()));
@@ -471,10 +469,29 @@ public class TraderManager implements Listener {
         if (offer.effectKeyValue != null) {
             meta.getPersistentDataContainer().set(plugin.getEffectKey(), PersistentDataType.STRING, offer.effectKeyValue);
             meta.getPersistentDataContainer().set(plugin.getAmpKey(), PersistentDataType.INTEGER, offer.amplifier);
+            // Cuando esta activo. Sin marca = armadura, asi los items de siempre quedan iguales.
+            if (offer.effectMode != EffectMode.ARMOR) {
+                meta.getPersistentDataContainer().set(plugin.getModeKey(), PersistentDataType.STRING, offer.effectMode.key);
+            }
+            if (offer.effectMode == EffectMode.COST) {
+                meta.getPersistentDataContainer().set(plugin.getSlotsKey(), PersistentDataType.INTEGER, offer.blockSlots);
+            }
         }
 
         item.setItemMeta(meta);
         return item;
+    }
+
+    /** El nombre con su color y las decoraciones activadas (negrita, subrayado, etc.). */
+    private Component styledName(TradeOffer offer) {
+        Component name = Component.text(offer.name)
+                .color(resolveColor(offer.colorName))
+                // los items ponen el nombre en cursiva solos: solo se deja si se activo
+                .decoration(TextDecoration.ITALIC, offer.decorations.contains(TextDecoration.ITALIC));
+        for (TextDecoration decoration : offer.decorations) {
+            if (decoration != TextDecoration.ITALIC) name = name.decoration(decoration, true);
+        }
+        return name;
     }
 
     private NamedTextColor resolveColor(String name) {

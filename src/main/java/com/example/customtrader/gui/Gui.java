@@ -78,6 +78,21 @@ public final class Gui {
             new Entry("light_purple", "Rosa", Material.MAGENTA_CONCRETE),
             new Entry("dark_purple", "Morado", Material.PURPLE_CONCRETE));
 
+    /** Cuando esta activo el efecto de un item. La clave es EffectMode.key. */
+    public static final List<Entry> MODES = List.of(
+            new Entry("armor", "Puesto (armadura)", Material.DIAMOND_CHESTPLATE),
+            new Entry("passive", "Pasivo", Material.CHEST),
+            new Entry("held", "Empuñado", Material.IRON_SWORD),
+            new Entry("cost", "Pasivo con costo", Material.BARRIER));
+
+    /** Decoraciones del nombre. La clave es el nombre de TextDecoration en minusculas (y la de traders.yml). */
+    public static final List<Entry> DECORATIONS = List.of(
+            new Entry("bold", "Negrita", Material.BOOK),
+            new Entry("italic", "Cursiva", Material.FEATHER),
+            new Entry("underlined", "Subrayado", Material.STRING),
+            new Entry("strikethrough", "Tachado", Material.SHEARS),
+            new Entry("obfuscated", "Ofuscado (mágico)", Material.ENCHANTED_BOOK));
+
     private static final Map<String, String> ENCHANT_NAMES = Map.ofEntries(
             Map.entry("protection", "Protección"),
             Map.entry("fire_protection", "Protección contra fuego"),
@@ -180,6 +195,14 @@ public final class Gui {
 
     public static String effectLabel(String key) {
         Entry e = find(EFFECTS, key);
+        if (e != null) return e.label();
+        // efectos que no estan en la lista basica (se eligen con el buscador)
+        String name = SearchDict.effectName(key);
+        return name != null ? name : pretty(key);
+    }
+
+    public static String modeLabel(String key) {
+        Entry e = find(MODES, key);
         return e != null ? e.label() : pretty(key);
     }
 

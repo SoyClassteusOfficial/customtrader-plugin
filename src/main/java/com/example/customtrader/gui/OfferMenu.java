@@ -1,6 +1,7 @@
 package com.example.customtrader.gui;
 
 import com.example.customtrader.CustomTraderPlugin;
+import com.example.customtrader.EffectMode;
 import com.example.customtrader.TradeOffer;
 import com.example.customtrader.TraderType;
 import net.kyori.adventure.text.Component;
@@ -21,7 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/** Editor de una oferta: item, nombre, color, cantidad, encantamientos, efecto, precio y usos. */
+/** Editor de una oferta: item, nombre, color y formato, cantidad, encantamientos, efecto y su activacion, precio y usos. */
 public class OfferMenu extends Menu {
 
     private final String traderId;
@@ -97,6 +98,17 @@ public class OfferMenu extends Menu {
                 || n.endsWith("_HEAD") || n.endsWith("_SKULL");
     }
 
+    /** Explicacion corta de cada tipo de activacion (para el tooltip del boton). */
+    private static List<String> modeHelp(EffectMode mode) {
+        return switch (mode) {
+            case ARMOR -> List.of("&7Solo con la pieza puesta", "&7(casco, peto, pantalón o botas).");
+            case PASSIVE -> List.of("&7Con solo llevarlo encima: inventario,", "&7barra rápida o mano secundaria.");
+            case HELD -> List.of("&7Solo en la barra rápida (las 9 casillas)", "&7o en la mano secundaria.");
+            case COST -> List.of("&7Como Pasivo, pero llena slots del", "&7inventario con barreras (lo que haya",
+                    "&7ahí se tira al piso).");
+        };
+    }
+
     private static Material parseMaterial(String name) {
         Material m = Material.matchMaterial(name);
         return (m == null || m.isAir() || !m.isItem()) ? null : m;
@@ -150,6 +162,8 @@ public class OfferMenu extends Menu {
         String currencyName = str(raw, "currency", "EMERALD");
         int price = Math.max(1, Math.min(64, num(raw, "price", num(raw, "price-emeralds", 32))));
         int maxUses = Math.max(1, num(raw, "max-uses", 5));
+        EffectMode mode = EffectMode.fromKey(str(raw, "effect-mode", "armor"));
+        int blockSlots = Math.max(1, Math.min(TradeOffer.MAX_BLOCK_SLOTS, num(raw, "block-slots", 1)));
 
         Material material = parseMaterial(matName);
         Material currency = parseMaterial(currencyName);
@@ -173,7 +187,11 @@ public class OfferMenu extends Menu {
             lore.add("");
             lore.add("&7Precio: &f" + price + " " + Gui.pretty(parsed.currency.name()));
             lore.add("&7Usos máximos: &f" + maxUses);
-            if (effect != null) lore.add("&7Efecto: &d" + Gui.effectLabel(effect) + " " + Gui.roman(amplifier + 1));
+            if (effect != null) {
+                lore.add("&7Efecto: &d" + Gui.effectLabel(effect) + " " + Gui.roman(amplifier + 1));
+                lore.add("&7Activación: &f" + Gui.modeLabel(mode.key)
+                        + (mode == EffectMode.COST ? " &7(bloquea &f" + blockSlots + "&7)" : ""));
+            }
             set(4, Gui.withLore(plugin.getTraderManager().buildResultItem(parsed), lore));
         } else {
             set(4, Gui.icon(Material.BARRIER, "&cOferta con error",
@@ -219,9 +237,15 @@ public class OfferMenu extends Menu {
                         },
                         () -> new OfferMenu(plugin, player, traderId, index).open()));
 
+        List<String> styles = new ArrayList<>();
+        for (Gui.Entry decoration : Gui.DECORATIONS) {
+            if (ColorMenu.isOn(raw, decoration.key())) styles.add(decoration.label());
+        }
         Gui.Entry colorEntry = Gui.find(Gui.COLORS, color);
-        set(12, Gui.icon(colorEntry != null ? colorEntry.icon() : Material.WHITE_CONCRETE, "&e&lColor del nombre",
-                        "&7Actual: &f" + Gui.colorLabel(color), "", "&eClic para elegir"),
+        set(12, Gui.icon(colorEntry != null ? colorEntry.icon() : Material.WHITE_CONCRETE, "&e&lColor y formato del nombre",
+                        "&7Color: &f" + Gui.colorLabel(color),
+                        "&7Formato: &f" + (styles.isEmpty() ? "ninguno" : String.join(", ", styles)), "",
+                        "&eClic para elegir"),
                 c -> new ColorMenu(plugin, player, traderId, index).open());
 
         adjust(13, material != null ? material : Material.BARRIER, "&e&lCantidad", "amount", 1, 1, 8, 1, 64,
@@ -239,14 +263,15 @@ public class OfferMenu extends Menu {
 
         // Fila 2: efecto
         List<String> effectLore = new ArrayList<>();
-        effectLore.add("&7Efecto de poción infinito mientras");
-        effectLore.add("&7el jugador lleva puesta la pieza.");
+        effectLore.add("&7Efecto de poción infinito. Cuándo se");
+        effectLore.add("&7activa lo decide el tipo de activación.");
         effectLore.add("");
         effectLore.add("&7Actual: &f" + (effect == null ? "ninguno" : Gui.effectLabel(effect)));
-        if (effect != null && !isWearable(matName)) {
+        if (effect != null && mode == EffectMode.ARMOR && !isWearable(matName)) {
             effectLore.add("");
             effectLore.add("&c⚠ Este item no se pone como armadura:");
-            effectLore.add("&cel efecto no se activará.");
+            effectLore.add("&cel efecto no se activará (cambia el tipo");
+            effectLore.add("&cde activación para usarlo igual).");
         }
         effectLore.add("");
         effectLore.add("&eClic para elegir");
@@ -265,6 +290,40 @@ public class OfferMenu extends Menu {
                     });
         } else {
             set(20, Gui.icon(Material.GLASS_BOTTLE, "&7Nivel del efecto", "&7Elige primero un efecto."));
+        }
+
+        if (effect != null) {
+            List<String> modeLore = new ArrayList<>();
+            modeLore.add("&7Cuándo está activo el efecto.");
+            modeLore.add("");
+            for (Gui.Entry m : Gui.MODES) {
+                boolean selected = m.key().equals(mode.key);
+                modeLore.add((selected ? "&a▶ &f" : "&8• &7") + m.label());
+            }
+            modeLore.add("");
+            modeLore.addAll(modeHelp(mode));
+            modeLore.add("");
+            modeLore.add("&eClic izquierdo: &fsiguiente   &eClic derecho: &fanterior");
+            Gui.Entry modeEntry = Gui.find(Gui.MODES, mode.key);
+            set(21, Gui.icon(modeEntry != null ? modeEntry.icon() : Material.CHEST, "&d&lTipo de activación", modeLore),
+                    c -> {
+                        EffectMode next = mode.shift(c.right() ? -1 : 1);
+                        edit(o -> {
+                            // lo de siempre (armadura) no se guarda en traders.yml
+                            if (next == EffectMode.ARMOR) o.remove("effect-mode");
+                            else o.put("effect-mode", next.key);
+                        });
+                    });
+        } else {
+            set(21, Gui.icon(Material.GLASS_BOTTLE, "&7Tipo de activación", "&7Elige primero un efecto."));
+        }
+
+        if (effect != null && mode == EffectMode.COST) {
+            adjust(22, Material.BARRIER, "&c&lSlots bloqueados", "block-slots", 1, 1, 5, 1,
+                    TradeOffer.MAX_BLOCK_SLOTS, blockSlots,
+                    List.of("&7Cuántos slots del inventario se llenan",
+                            "&7con barreras mientras lleves el item.",
+                            "&7Lo que haya en esos slots se tira al piso."), blockSlots);
         }
 
         // Fila 3: precio
